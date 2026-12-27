@@ -33,94 +33,93 @@ Rules:
 st.markdown(
     """
     <style>
-    /* Subtle modern container spacing */
     .block-container {
         padding-top: 1.5rem;
         padding-bottom: 2rem;
         max-width: 1180px;
     }
-    /* Hero Banner */
+    /* Sleek Dark Slate Hero Banner */
     .tg-hero {
-        background: linear-gradient(135deg, #fc8019 0%, #ff5200 60%, #d9381e 100%);
-        padding: 1.4rem 1.8rem;
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #312e81 100%);
+        padding: 1.5rem 1.85rem;
         border-radius: 16px;
-        color: white;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        color: #f8fafc;
         margin-bottom: 1.25rem;
-        box-shadow: 0 8px 24px rgba(252, 128, 25, 0.22);
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.25);
     }
     .tg-hero h1 {
         margin: 0;
         font-size: 1.75rem;
         font-weight: 800;
-        letter-spacing: -0.02em;
+        letter-spacing: -0.025em;
         color: #ffffff;
     }
     .tg-hero p {
-        margin: 0.35rem 0 0 0;
-        font-size: 0.95rem;
-        opacity: 0.94;
-        color: #fff7ed;
+        margin: 0.4rem 0 0 0;
+        font-size: 0.94rem;
+        color: #cbd5e1;
     }
     .tg-pill-row {
         display: flex;
         flex-wrap: wrap;
         gap: 0.45rem;
-        margin-top: 0.85rem;
+        margin-top: 0.9rem;
     }
     .tg-pill {
-        background: rgba(255, 255, 255, 0.18);
-        border: 1px solid rgba(255, 255, 255, 0.28);
+        background: rgba(99, 102, 241, 0.16);
+        border: 1px solid rgba(129, 140, 248, 0.35);
         border-radius: 999px;
-        padding: 0.2rem 0.7rem;
-        font-size: 0.75rem;
+        padding: 0.22rem 0.72rem;
+        font-size: 0.74rem;
         font-weight: 600;
-        color: #ffffff;
+        color: #e0e7ff;
     }
     /* Sidebar Cards */
     .tg-card {
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(128, 128, 128, 0.22);
+        background: rgba(148, 163, 184, 0.06);
+        border: 1px solid rgba(148, 163, 184, 0.2);
         border-radius: 12px;
         padding: 0.85rem 1rem;
         margin-bottom: 0.75rem;
     }
     .tg-badge {
         display: inline-block;
-        padding: 0.15rem 0.55rem;
+        padding: 0.16rem 0.55rem;
         border-radius: 999px;
         font-size: 0.72rem;
         font-weight: 700;
         margin-right: 0.3rem;
         margin-bottom: 0.25rem;
     }
-    .tg-badge-veg { background: #dcfce7; color: #166534; }
-    .tg-badge-diet { background: #ffedd5; color: #9a3412; }
-    .tg-badge-city { background: #e0f2fe; color: #075985; }
+    .tg-badge-veg { background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .tg-badge-diet { background: rgba(99, 102, 241, 0.15); color: #818cf8; border: 1px solid rgba(99, 102, 241, 0.3); }
+    .tg-badge-city { background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
     .tg-badge-status {
-        background: #fef3c7;
-        color: #92400e;
-        border: 1px solid #fde68a;
+        background: rgba(245, 158, 11, 0.15);
+        color: #f59e0b;
+        border: 1px solid rgba(245, 158, 11, 0.35);
     }
     .tg-badge-delivered {
-        background: #dcfce7;
-        color: #166534;
-        border: 1px solid #bbf7d0;
+        background: rgba(16, 185, 129, 0.15);
+        color: #10b981;
+        border: 1px solid rgba(16, 185, 129, 0.35);
     }
     .tg-cart-row {
         display: flex;
         justify-content: space-between;
         align-items: center;
         padding: 0.45rem 0;
-        border-bottom: 1px dashed rgba(128, 128, 128, 0.22);
+        border-bottom: 1px dashed rgba(148, 163, 184, 0.22);
         font-size: 0.88rem;
     }
     .tg-cart-row:last-child { border-bottom: none; }
     .tg-empty-state {
         text-align: center;
         padding: 2rem 1rem;
-        border: 1px dashed rgba(252, 128, 25, 0.35);
+        border: 1px dashed rgba(129, 140, 248, 0.35);
         border-radius: 14px;
-        background: rgba(252, 128, 25, 0.04);
+        background: rgba(99, 102, 241, 0.04);
         margin-bottom: 1rem;
     }
     </style>
