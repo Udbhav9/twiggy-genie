@@ -162,7 +162,7 @@ with st.sidebar:
         budget = st.number_input("Default Budget (₹)", min_value=100, max_value=10000, value=500, step=50)
         if st.button("Start Ordering Session", use_container_width=True, type="primary"):
             allergens = [a.strip().lower() for a in allergens_raw.split(",") if a.strip()]
-            with httpx.Client(timeout=15.0) as client:
+            with httpx.Client(timeout=90.0) as client:
                 r = client.post(
                     f"{API_BASE}/api/eval/token",
                     json={"city": city, "diet": diet, "allergens": allergens, "budget": int(budget)},
