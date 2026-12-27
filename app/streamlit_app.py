@@ -1,15 +1,19 @@
 import os
-import json
 import httpx
 import streamlit as st
 from google import genai
 from google.genai import types
 
-st.set_page_config(page_title="Twiggy Genie", page_icon="🍽️", layout="wide")
+st.set_page_config(
+    page_title="Twiggy Genie — AI Food Ordering",
+    page_icon="🍽️",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 
 API_BASE = os.getenv("TWIGGY_API_BASE", "http://127.0.0.1:8000").rstrip("/")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 SYSTEM_PROMPT = """
 You are Twiggy Genie, a helpful, concise Indian food-ordering assistant.
@@ -25,6 +29,114 @@ Rules:
 7. Never call place_order without a valid confirmation_id returned by preview_order.
 """.strip()
 
+# ---------- Custom Styling ----------
+st.markdown(
+    """
+    <style>
+    /* Subtle modern container spacing */
+    .block-container {
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
+        max-width: 1180px;
+    }
+    /* Hero Banner */
+    .tg-hero {
+        background: linear-gradient(135deg, #fc8019 0%, #ff5200 60%, #d9381e 100%);
+        padding: 1.4rem 1.8rem;
+        border-radius: 16px;
+        color: white;
+        margin-bottom: 1.25rem;
+        box-shadow: 0 8px 24px rgba(252, 128, 25, 0.22);
+    }
+    .tg-hero h1 {
+        margin: 0;
+        font-size: 1.75rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #ffffff;
+    }
+    .tg-hero p {
+        margin: 0.35rem 0 0 0;
+        font-size: 0.95rem;
+        opacity: 0.94;
+        color: #fff7ed;
+    }
+    .tg-pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        margin-top: 0.85rem;
+    }
+    .tg-pill {
+        background: rgba(255, 255, 255, 0.18);
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        border-radius: 999px;
+        padding: 0.2rem 0.7rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #ffffff;
+    }
+    /* Sidebar Cards */
+    .tg-card {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(128, 128, 128, 0.22);
+        border-radius: 12px;
+        padding: 0.85rem 1rem;
+        margin-bottom: 0.75rem;
+    }
+    .tg-badge {
+        display: inline-block;
+        padding: 0.15rem 0.55rem;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        margin-right: 0.3rem;
+        margin-bottom: 0.25rem;
+    }
+    .tg-badge-veg { background: #dcfce7; color: #166534; }
+    .tg-badge-diet { background: #ffedd5; color: #9a3412; }
+    .tg-badge-city { background: #e0f2fe; color: #075985; }
+    .tg-badge-status {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fde68a;
+    }
+    .tg-badge-delivered {
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #bbf7d0;
+    }
+    .tg-cart-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.45rem 0;
+        border-bottom: 1px dashed rgba(128, 128, 128, 0.22);
+        font-size: 0.88rem;
+    }
+    .tg-cart-row:last-child { border-bottom: none; }
+    .tg-empty-state {
+        text-align: center;
+        padding: 2rem 1rem;
+        border: 1px dashed rgba(252, 128, 25, 0.35);
+        border-radius: 14px;
+        background: rgba(252, 128, 25, 0.04);
+        margin-bottom: 1rem;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+STATUS_PROGRESS = {
+    "PLACED": 0.2,
+    "ACCEPTED": 0.4,
+    "PREPARING": 0.65,
+    "OUT_FOR_DELIVERY": 0.85,
+    "DELIVERED": 1.0,
+    "CANCELLED": 0.0,
+}
+
 
 def api_headers():
     token = st.session_state.get("token")
@@ -32,7 +144,7 @@ def api_headers():
 
 
 def call_backend_tool(name: str, args: dict) -> dict:
-    with httpx.Client(timeout=20.0) as client:
+    with httpx.Client(timeout=30.0) as client:
         if name == "search_restaurants":
             r = client.get(f"{API_BASE}/api/commerce/restaurants", params=args, headers=api_headers())
         elif name == "get_menu":
@@ -145,90 +257,16 @@ def init_state():
     st.session_state.setdefault("user", None)
     st.session_state.setdefault("messages", [])
     st.session_state.setdefault("active_orders", [])
+    st.session_state.setdefault("queued_prompt", None)
 
 
 init_state()
 
-# Sidebar: Profile & Live Cart
-with st.sidebar:
-    st.title("Twiggy Genie")
-    st.caption(f"Backend: `{API_BASE}`")
 
-    if not st.session_state.token:
-        st.subheader("Quick Start Profile")
-        city = st.text_input("City", value="Delhi")
-        diet = st.selectbox("Diet", ["veg", "jain", "eggetarian", "nonveg"], index=0)
-        allergens_raw = st.text_input("Allergens (comma-separated)", value="peanuts")
-        budget = st.number_input("Default Budget (₹)", min_value=100, max_value=10000, value=500, step=50)
-        if st.button("Start Ordering Session", use_container_width=True, type="primary"):
-            allergens = [a.strip().lower() for a in allergens_raw.split(",") if a.strip()]
-            with httpx.Client(timeout=90.0) as client:
-                r = client.post(
-                    f"{API_BASE}/api/eval/token",
-                    json={"city": city, "diet": diet, "allergens": allergens, "budget": int(budget)},
-                )
-                if r.status_code == 200:
-                    data = r.json()
-                    st.session_state.token = data["token"]
-                    st.session_state.user = data["user"]
-                    st.rerun()
-                else:
-                    st.error(f"Could not connect: {r.text}")
-    else:
-        u = st.session_state.user
-        st.success(f"Diet: **{u['diet']}** | City: **{u['city']}**")
-        st.caption(f"Allergens: {', '.join(u['allergens']) or 'None'} | Budget: ₹{u['budget']}")
-        if st.button("Switch / Reset Profile", use_container_width=True):
-            st.session_state.token = None
-            st.session_state.user = None
-            st.session_state.messages = []
-            st.rerun()
-
-        st.divider()
-        st.subheader("Live Cart")
-        try:
-            cart = call_backend_tool("view_cart", {})
-            if cart.get("items"):
-                for item in cart["items"]:
-                    st.write(f"**{item['quantity']}x {item['dish_name']}** — ₹{item['subtotal']}")
-                st.metric("Total", f"₹{cart['total_amount']}")
-                if cart.get("over_budget"):
-                    st.warning("Above your default budget!")
-            else:
-                st.info("Your cart is empty.")
-        except Exception as e:
-            st.caption(f"Cart unavailable: {e}")
-
-        if st.session_state.active_orders:
-            st.divider()
-            st.subheader("Order Tracker")
-            for oid in st.session_state.active_orders[-3:]:
-                try:
-                    info = call_backend_tool("track_order", {"order_id": oid})
-                    st.write(f"**{oid}**: `{info.get('status', 'UNKNOWN')}`")
-                except Exception:
-                    st.write(f"**{oid}**")
-
-# Main Chat
-st.header("Order food with AI — safely, over MCP")
-
-if not st.session_state.token:
-    st.info("Create a quick profile in the sidebar to start chatting with Twiggy Genie.")
-    st.stop()
-
-if not GEMINI_API_KEY:
-    st.error("Set `GEMINI_API_KEY` in your environment / Streamlit Secrets to enable the Genie agent.")
-    st.stop()
-
-for msg in st.session_state.messages:
-    with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
-
-prompt = st.chat_input("e.g. Order something spicy veg under ₹300 that arrives in 30 min, no peanuts")
-if prompt:
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
-        st.markdown(prompt)
+def run_agent_turn(user_prompt: str):
+    st.session_state.messages.append({"role": "user", "content": user_prompt})
+    with st.chat_message("user", avatar="🧑"):
+        st.markdown(user_prompt)
 
     client = genai.Client(api_key=GEMINI_API_KEY)
     contents = [
@@ -241,10 +279,11 @@ if prompt:
         temperature=0.2,
     )
 
-    with st.chat_message("assistant"):
+    with st.chat_message("assistant", avatar="🧞"):
         final_text = ""
         for _ in range(6):
-            response = client.models.generate_content(model=GEMINI_MODEL, contents=contents, config=config)
+            with st.spinner("Genie is thinking..."):
+                response = client.models.generate_content(model=GEMINI_MODEL, contents=contents, config=config)
             fn_calls = response.function_calls
             if not fn_calls:
                 final_text = response.text or "Done."
@@ -254,9 +293,11 @@ if prompt:
             contents.append(response.candidates[0].content)
             fn_response_parts = []
             for call in fn_calls:
-                with st.status(f"Calling `{call.name}`...", expanded=False):
+                with st.status(f"🔧 Calling `{call.name}`", expanded=False):
+                    st.caption("Arguments")
                     st.json(dict(call.args))
                     result = call_backend_tool(call.name, dict(call.args))
+                    st.caption("Response")
                     st.json(result)
                     if call.name == "place_order" and isinstance(result, dict) and result.get("order_id"):
                         st.session_state.active_orders.append(result["order_id"])
@@ -267,3 +308,198 @@ if prompt:
 
         st.session_state.messages.append({"role": "assistant", "content": final_text})
         st.rerun()
+
+
+# ---------- Sidebar: Profile, Live Cart & Order Tracker ----------
+with st.sidebar:
+    st.markdown("## 🍽️ Twiggy Genie")
+    st.caption(f"MCP Backend: `{API_BASE}`")
+
+    if not st.session_state.token:
+        st.markdown("### Create Your Profile")
+        city = st.text_input("City", value="Delhi")
+        diet = st.selectbox("Dietary Preference", ["veg", "jain", "eggetarian", "nonveg"], index=0)
+        allergens_raw = st.text_input("Allergens (comma-separated)", value="peanuts", help="e.g. peanuts, dairy, gluten")
+        budget = st.number_input("Default Budget (₹)", min_value=100, max_value=10000, value=500, step=50)
+
+        if st.button("🚀 Start Ordering Session", use_container_width=True, type="primary"):
+            allergens = [a.strip().lower() for a in allergens_raw.split(",") if a.strip()]
+            try:
+                with st.spinner("Waking up Render backend (first load may take ~50s)..."):
+                    with httpx.Client(timeout=90.0) as client:
+                        r = client.post(
+                            f"{API_BASE}/api/eval/token",
+                            json={"city": city, "diet": diet, "allergens": allergens, "budget": int(budget)},
+                        )
+                if r.status_code == 200:
+                    data = r.json()
+                    st.session_state.token = data["token"]
+                    st.session_state.user = data["user"]
+                    st.rerun()
+                else:
+                    st.error(f"Backend returned {r.status_code}: {r.text}")
+            except httpx.ReadTimeout:
+                st.error("Render took longer than 90s to wake up. Please click Start again—it should respond quickly now.")
+            except Exception as e:
+                st.error(f"Connection failed: {e}")
+
+        st.caption("ℹ️ Free-tier Render servers spin down after inactivity; the first request can take ~50 seconds.")
+    else:
+        u = st.session_state.user
+        allergens_label = ", ".join(u["allergens"]) if u.get("allergens") else "None"
+        st.markdown(
+            f"""
+            <div class="tg-card">
+                <span class="tg-badge tg-badge-veg">🥗 {u['diet'].upper()}</span>
+                <span class="tg-badge tg-badge-city">📍 {u['city']}</span>
+                <span class="tg-badge tg-badge-diet">💰 ₹{u['budget']}</span>
+                <div style="font-size:0.8rem; margin-top:0.45rem; opacity:0.85;">
+                    <b>Allergens blocked:</b> {allergens_label}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        col_a, col_b = st.columns(2)
+        with col_a:
+            if st.button("🧹 Clear Chat", use_container_width=True):
+                st.session_state.messages = []
+                st.rerun()
+        with col_b:
+            if st.button("🔄 Switch User", use_container_width=True):
+                st.session_state.token = None
+                st.session_state.user = None
+                st.session_state.messages = []
+                st.session_state.active_orders = []
+                st.rerun()
+
+        # Live Cart
+        st.divider()
+        c1, c2 = st.columns([3, 1])
+        with c1:
+            st.markdown("### 🛒 Live Cart")
+        with c2:
+            if st.button("↻", key="refresh_cart", help="Refresh cart"):
+                st.rerun()
+
+        try:
+            cart = call_backend_tool("view_cart", {})
+            if cart.get("items"):
+                rows_html = "".join(
+                    f'<div class="tg-cart-row"><span><b>{item["quantity"]}×</b> {item["dish_name"]}</span><span><b>₹{item["subtotal"]}</b></span></div>'
+                    for item in cart["items"]
+                )
+                st.markdown(f'<div class="tg-card">{rows_html}</div>', unsafe_allow_html=True)
+                st.metric("Cart Total", f"₹{cart['total_amount']}")
+                if cart.get("over_budget"):
+                    st.warning("Over your default budget limit.")
+            else:
+                st.caption("Your cart is empty. Ask Genie to find something tasty!")
+        except Exception as e:
+            st.caption(f"Cart unavailable: {e}")
+
+        # Live Order Tracker
+        if st.session_state.active_orders:
+            st.divider()
+            o1, o2 = st.columns([3, 1])
+            with o1:
+                st.markdown("### 🛵 Order Tracker")
+            with o2:
+                if st.button("↻", key="refresh_orders", help="Refresh order status"):
+                    st.rerun()
+
+            for oid in reversed(st.session_state.active_orders[-3:]):
+                try:
+                    info = call_backend_tool("track_order", {"order_id": oid})
+                    status = info.get("status", "UNKNOWN")
+                    badge_cls = "tg-badge-delivered" if status == "DELIVERED" else "tg-badge-status"
+                    st.markdown(
+                        f"""
+                        <div class="tg-card">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <span style="font-size:0.82rem; font-weight:700;">{oid}</span>
+                                <span class="tg-badge {badge_cls}">{status}</span>
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                    prog = STATUS_PROGRESS.get(status, 0.1)
+                    st.progress(prog)
+                except Exception:
+                    st.caption(f"**{oid}** — status unavailable")
+
+            if st.button("🔄 Refresh Order Status", use_container_width=True):
+                st.rerun()
+
+
+# ---------- Main Area ----------
+st.markdown(
+    """
+    <div class="tg-hero">
+        <h1>🍽️ Twiggy Genie</h1>
+        <p>Order food safely with AI over MCP — strict diet, allergen, open-restaurant, and two-phase confirmation guardrails enforced in code.</p>
+        <div class="tg-pill-row">
+            <span class="tg-pill">🔒 Bearer Auth</span>
+            <span class="tg-pill">🛡️ Allergen & Diet Firewall</span>
+            <span class="tg-pill">✅ Two-Phase confirmation_id</span>
+            <span class="tg-pill">⚡ 8 MCP Tools</span>
+            <span class="tg-pill">🇮🇳 English & Hinglish</span>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+if not st.session_state.token:
+    st.markdown(
+        """
+        <div class="tg-empty-state">
+            <h3 style="margin-top:0;">Ready to eat?</h3>
+            <p style="opacity:0.85; margin-bottom:0.5rem;">Set your city, diet, allergens, and budget in the left sidebar and click <b>Start Ordering Session</b>.</p>
+            <p style="font-size:0.82rem; opacity:0.7; margin:0;">First connection may take ~50 seconds while the free-tier Render backend wakes up.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    c1, c2, c3 = st.columns(3)
+    c1.info("**🛡️ Code-Level Safety**\nBlocks diet and allergen violations inside the API, not just prompts.")
+    c2.info("**🔁 Two-Phase Commit**\nAlways previews your order with a `confirmation_id` before placing it.")
+    c3.info("**🔍 Full Tool Trace**\nExpand any tool call in chat to inspect live MCP request & response JSON.")
+    st.stop()
+
+if not GEMINI_API_KEY:
+    st.error("Set `GEMINI_API_KEY` in Streamlit Secrets (Settings → Secrets) to enable the Genie agent.")
+    st.stop()
+
+# Show Quick Prompt chips on a fresh chat
+if not st.session_state.messages:
+    st.caption("Try a quick prompt:")
+    qp_cols = st.columns(4)
+    samples = [
+        ("🌶️ Spicy veg < ₹300", "Order something spicy veg under ₹300 that arrives quickly, no peanuts"),
+        ("🇮🇳 Hinglish dinner", "Yaar kuch mast North Indian dinner suggest karo budget ₹450 mein"),
+        ("🛡️ Test allergen check", "Try adding a dish with peanuts to my cart to test the guardrail"),
+        ("📋 Check my cart", "Show what is currently in my cart"),
+    ]
+    for col, (label, text) in zip(qp_cols, samples):
+        if col.button(label, use_container_width=True):
+            st.session_state.queued_prompt = text
+            st.rerun()
+
+# Render Chat History
+for msg in st.session_state.messages:
+    avatar = "🧑" if msg["role"] == "user" else "🧞"
+    with st.chat_message(msg["role"], avatar=avatar):
+        st.markdown(msg["content"])
+
+# Handle queued quick prompt or normal chat input
+queued = st.session_state.queued_prompt
+if queued:
+    st.session_state.queued_prompt = None
+    run_agent_turn(queued)
+
+prompt = st.chat_input("e.g. Order something spicy veg under ₹300 with no peanuts")
+if prompt:
+    run_agent_turn(prompt)
