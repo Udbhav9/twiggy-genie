@@ -1,0 +1,9 @@
+fastapi[standard,mcp]
+mcp[cli]
+pandas
+pydantic
+streamlit
+httpx
+google-genai
+python-dotenv
+uvicorn
